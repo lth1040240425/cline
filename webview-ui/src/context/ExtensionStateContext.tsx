@@ -3,14 +3,19 @@ import { findLastIndex } from "@shared/array"
 import { DEFAULT_BROWSER_SETTINGS } from "@shared/BrowserSettings"
 import { DEFAULT_PLATFORM, type ExtensionState } from "@shared/ExtensionMessage"
 import { DEFAULT_FOCUS_CHAIN_SETTINGS } from "@shared/FocusChainSettings"
+import { DEFAULT_PREFERRED_LANGUAGE, DEFAULT_UI_LANGUAGE } from "@shared/Languages"
 import { DEFAULT_MCP_DISPLAY_MODE } from "@shared/McpDisplayMode"
 import type { UserInfo } from "@shared/proto/cline/account"
-import { EmptyRequest } from "@shared/proto/cline/common"
-import type { OpenRouterCompatibleModelInfo } from "@shared/proto/cline/models"
+import { EmptyRequest, StringArray } from "@shared/proto/cline/common"
+import {
+	OpenAiModelsRequest,
+	type OpenRouterCompatibleModelInfo,
+	UpsertOpenAiCompatibleModelRequest,
+} from "@shared/proto/cline/models"
 import { OnboardingModelGroup } from "@shared/proto/cline/state"
 import { convertProtoToClineMessage } from "@shared/proto-conversions/cline-message"
 import { convertProtoMcpServersToMcpServers } from "@shared/proto-conversions/mcp/mcp-server-conversion"
-import { fromProtobufModels } from "@shared/proto-conversions/models/typeConversion"
+import { fromProtobufModels, toProtobufModelInfo } from "@shared/proto-conversions/models/typeConversion"
 import type React from "react"
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import {
@@ -21,6 +26,9 @@ import {
 	type ModelInfo,
 	openRouterDefaultModelId,
 	openRouterDefaultModelInfo,
+	qwenCompatibleApiBaseUrls,
+	qwenModelInfoSaneDefaults,
+	QwenApiRegions,
 	requestyDefaultModelId,
 	requestyDefaultModelInfo,
 } from "../../../src/shared/api"
@@ -38,6 +46,7 @@ export interface ExtensionStateContextType extends ExtensionState {
 	hicapModels: Record<string, ModelInfo>
 	liteLlmModels: Record<string, ModelInfo>
 	openAiModels: string[]
+	qwenModels: Record<QwenApiRegions, Record<string, ModelInfo>>
 	requestyModels: Record<string, ModelInfo>
 	groqModels: Record<string, ModelInfo>
 	basetenModels: Record<string, ModelInfo>
@@ -91,6 +100,13 @@ export interface ExtensionStateContextType extends ExtensionState {
 	refreshVercelAiGatewayModels: () => void
 	refreshHicapModels: () => void
 	refreshLiteLlmModels: () => Promise<void>
+	refreshOpenAiModels: (baseUrl?: string, apiKey?: string, options?: { cacheOnly?: boolean }) => Promise<string[]>
+	refreshQwenModels: (
+		apiLine?: QwenApiRegions | string,
+		apiKey?: string,
+		options?: { cacheOnly?: boolean },
+	) => Promise<string[]>
+	upsertQwenModel: (apiLine: QwenApiRegions | string | undefined, modelId: string, modelInfo: ModelInfo) => Promise<void>
 	setUserInfo: (userInfo?: UserInfo) => void
 
 	// Navigation state setters
@@ -232,7 +248,8 @@ export const ExtensionStateContextProvider: React.FC<{
 		autoApprovalSettings: DEFAULT_AUTO_APPROVAL_SETTINGS,
 		browserSettings: DEFAULT_BROWSER_SETTINGS,
 		focusChainSettings: DEFAULT_FOCUS_CHAIN_SETTINGS,
-		preferredLanguage: "English",
+		preferredLanguage: DEFAULT_PREFERRED_LANGUAGE,
+		uiLanguage: DEFAULT_UI_LANGUAGE,
 		mode: "act",
 		platform: DEFAULT_PLATFORM,
 		environment: Environment.production,
@@ -298,7 +315,11 @@ export const ExtensionStateContextProvider: React.FC<{
 	const [hicapModels, setHicapModels] = useState<Record<string, ModelInfo>>({})
 	const [liteLlmModels, setLiteLlmModels] = useState<Record<string, ModelInfo>>({})
 	const [totalTasksSize, setTotalTasksSize] = useState<number | null>(null)
-	const [openAiModels, _setOpenAiModels] = useState<string[]>([])
+	const [openAiModels, setOpenAiModels] = useState<string[]>([])
+	const [qwenModels, setQwenModels] = useState<Record<QwenApiRegions, Record<string, ModelInfo>>>({
+		[QwenApiRegions.CHINA]: {},
+		[QwenApiRegions.INTERNATIONAL]: {},
+	})
 	const [requestyModels, setRequestyModels] = useState<Record<string, ModelInfo>>({
 		[requestyDefaultModelId]: requestyDefaultModelInfo,
 	})
@@ -723,6 +744,78 @@ export const ExtensionStateContextProvider: React.FC<{
 			.catch((error: Error) => console.error("Failed to refresh Vercel AI Gateway models:", error))
 	}, [])
 
+	const refreshOpenAiModels = useCallback((baseUrl?: string, apiKey?: string, options?: { cacheOnly?: boolean }) => {
+		if (!baseUrl) {
+			setOpenAiModels([])
+			return Promise.resolve([])
+		}
+
+		return ModelsServiceClient.refreshOpenAiModels(
+			OpenAiModelsRequest.create({
+				baseUrl,
+				apiKey,
+				cacheOnly: options?.cacheOnly ?? false,
+			}),
+		)
+			.then((response: StringArray) => {
+				const models = response.values ?? []
+				setOpenAiModels(models)
+				return models
+			})
+			.catch((error: Error) => {
+				console.error("Failed to refresh OpenAI Compatible models:", error)
+				return []
+			})
+	}, [])
+
+	const refreshQwenModels = useCallback(
+		(apiLine?: QwenApiRegions | string, apiKey?: string, options?: { cacheOnly?: boolean }) => {
+			const line = apiLine === QwenApiRegions.INTERNATIONAL ? QwenApiRegions.INTERNATIONAL : QwenApiRegions.CHINA
+			const baseUrl = qwenCompatibleApiBaseUrls[line]
+
+			return ModelsServiceClient.refreshOpenAiCompatibleModels(
+				OpenAiModelsRequest.create({
+					baseUrl,
+					apiKey,
+					cacheOnly: options?.cacheOnly ?? false,
+				}),
+			)
+				.then((response: OpenRouterCompatibleModelInfo) => {
+					const modelMap = fromProtobufModels(response.models)
+					const models = Object.keys(modelMap).sort((a, b) => a.localeCompare(b))
+					setQwenModels((prev) => ({
+						...prev,
+						[line]: modelMap,
+					}))
+					return models
+				})
+				.catch((error: Error) => {
+					console.error("Failed to refresh Qwen models:", error)
+					return []
+				})
+		},
+		[],
+	)
+
+	const upsertQwenModel = useCallback(async (apiLine: QwenApiRegions | string | undefined, modelId: string, modelInfo: ModelInfo) => {
+		const line = apiLine === QwenApiRegions.INTERNATIONAL ? QwenApiRegions.INTERNATIONAL : QwenApiRegions.CHINA
+		const baseUrl = qwenCompatibleApiBaseUrls[line]
+		const response = await ModelsServiceClient.upsertOpenAiCompatibleModel(
+			UpsertOpenAiCompatibleModelRequest.create({
+				baseUrl,
+				modelId,
+				modelInfo: toProtobufModelInfo({
+					...qwenModelInfoSaneDefaults,
+					...modelInfo,
+				}),
+			}),
+		)
+		setQwenModels((prev) => ({
+			...prev,
+			[line]: fromProtobufModels(response.models),
+		}))
+	}, [])
+
 	// Auto-refresh model lists on API key availability
 	useEffect(() => {
 		if (!openRouterModels || Object.keys(openRouterModels).length <= 1) {
@@ -776,6 +869,7 @@ export const ExtensionStateContextProvider: React.FC<{
 		hicapModels,
 		liteLlmModels,
 		openAiModels,
+		qwenModels,
 		requestyModels,
 		groqModels: groqModelsState,
 		basetenModels: basetenModelsState,
@@ -897,6 +991,9 @@ export const ExtensionStateContextProvider: React.FC<{
 		refreshVercelAiGatewayModels,
 		refreshHicapModels,
 		refreshLiteLlmModels,
+		refreshOpenAiModels,
+		refreshQwenModels,
+		upsertQwenModel,
 		onRelinquishControl,
 		setUserInfo: (userInfo?: UserInfo) => setState((prevState) => ({ ...prevState, userInfo })),
 		expandTaskHeader,

@@ -94,6 +94,9 @@ export class DeepSeekHandler implements ApiHandler {
 			messages: openAiMessages,
 			stream: true,
 			stream_options: { include_usage: true },
+			// V4 defaults to thinking mode. Keep Cline on non-thinking mode until tool-call reasoning
+			// content can be round-tripped for every DeepSeek model.
+			...(model.id.startsWith("deepseek-v4-") ? { thinking: { type: "disabled" } } : {}),
 			// Only set temperature for non-reasoner models
 			...(model.id === "deepseek-reasoner" ? {} : { temperature: 0 }),
 			...getOpenAIToolParams(tools),

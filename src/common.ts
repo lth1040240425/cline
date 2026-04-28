@@ -15,6 +15,7 @@ import { ErrorService } from "./services/error"
 import { featureFlagsService } from "./services/feature-flags"
 import { getDistinctId } from "./services/logging/distinctId"
 import { telemetryService } from "./services/telemetry"
+import { getUiLanguageFromHostLanguage } from "./shared/Languages"
 import { PostHogClientProvider } from "./services/telemetry/providers/posthog/PostHogClientProvider"
 import { ClineTempManager } from "./services/temp"
 import { cleanupTestMode } from "./services/test/TestMode"
@@ -63,6 +64,7 @@ export async function initialize(storageContext: StorageContext): Promise<Webvie
 	const webview = HostProvider.get().createWebviewProvider()
 
 	const stateManager = StateManager.get()
+	await initializeDefaultUiLanguage(storageContext, stateManager)
 	// Non-blocking announcement check and display
 	showVersionUpdateAnnouncement(stateManager)
 	// Check if this workspace was opened from worktree quick launch
@@ -80,6 +82,20 @@ export async function initialize(storageContext: StorageContext): Promise<Webvie
 	telemetryService.captureExtensionActivated()
 
 	return webview
+}
+
+async function initializeDefaultUiLanguage(storageContext: StorageContext, stateManager: StateManager): Promise<void> {
+	try {
+		if (storageContext.globalState.get("uiLanguage") !== undefined) {
+			return
+		}
+
+		const hostVersion = await HostProvider.env.getHostVersion({})
+		stateManager.setGlobalState("uiLanguage", getUiLanguageFromHostLanguage(hostVersion.language))
+		await stateManager.flushPendingState()
+	} catch (error) {
+		Logger.error("[Cline] Failed to initialize UI language from host environment:", error)
+	}
 }
 
 async function showVersionUpdateAnnouncement(stateManager: StateManager) {

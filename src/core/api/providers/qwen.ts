@@ -7,6 +7,8 @@ import {
 	mainlandQwenDefaultModelId,
 	mainlandQwenModels,
 	QwenApiRegions,
+	qwenCompatibleApiBaseUrls,
+	qwenModelInfoSaneDefaults,
 } from "@shared/api"
 import OpenAI from "openai"
 import type { ChatCompletionTool as OpenAITool } from "openai/resources/chat/completions"
@@ -46,17 +48,17 @@ export class QwenHandler implements ApiHandler {
 	private ensureClient(): OpenAI {
 		if (!this.client) {
 			if (!this.options.qwenApiKey) {
-				throw new Error("Alibaba API key is required")
+				throw new Error("Alibaba Bailian API key is required")
 			}
 			try {
 				this.client = createOpenAIClient({
 					baseURL: this.useChinaApi()
-						? "https://dashscope.aliyuncs.com/compatible-mode/v1"
-						: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+						? qwenCompatibleApiBaseUrls[QwenApiRegions.CHINA]
+						: qwenCompatibleApiBaseUrls[QwenApiRegions.INTERNATIONAL],
 					apiKey: this.options.qwenApiKey,
 				})
 			} catch (error: any) {
-				throw new Error(`Error creating Alibaba client: ${error.message}`)
+				throw new Error(`Error creating Alibaba Bailian client: ${error.message}`)
 			}
 		}
 		return this.client
@@ -66,19 +68,16 @@ export class QwenHandler implements ApiHandler {
 		const modelId = this.options.apiModelId
 		// Branch based on API line to let poor typescript know what to do
 		if (this.useChinaApi()) {
-			const id = modelId && modelId in mainlandQwenModels ? (modelId as MainlandQwenModelId) : mainlandQwenDefaultModelId
+			const id = (modelId || mainlandQwenDefaultModelId) as MainlandQwenModelId
 			return {
 				id,
-				info: mainlandQwenModels[id],
+				info: mainlandQwenModels[id] || qwenModelInfoSaneDefaults,
 			}
 		}
-		const id =
-			modelId && modelId in internationalQwenModels
-				? (modelId as InternationalQwenModelId)
-				: internationalQwenDefaultModelId
+		const id = (modelId || internationalQwenDefaultModelId) as InternationalQwenModelId
 		return {
 			id,
-			info: internationalQwenModels[id],
+			info: internationalQwenModels[id] || qwenModelInfoSaneDefaults,
 		}
 	}
 

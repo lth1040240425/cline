@@ -2121,6 +2121,28 @@ export const deepSeekModels = {
 		cacheWritesPrice: 0.55,
 		cacheReadsPrice: 0.14,
 	},
+	"deepseek-v4-pro": {
+		maxTokens: 384_000,
+		contextWindow: 1_000_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 0,
+		outputPrice: 0.87,
+		cacheWritesPrice: 0.435,
+		cacheReadsPrice: 0.003625,
+		description: "DeepSeek V4 Pro, optimized for complex reasoning, coding, agent, and long-context tasks.",
+	},
+	"deepseek-v4-flash": {
+		maxTokens: 384_000,
+		contextWindow: 1_000_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 0,
+		outputPrice: 0.28,
+		cacheWritesPrice: 0.14,
+		cacheReadsPrice: 0.0028,
+		description: "DeepSeek V4 Flash, a faster and lower-cost model for coding, agent, and long-context tasks.",
+	},
 } as const satisfies Record<string, ModelInfo>
 
 // Hugging Face Inference Providers
@@ -2475,6 +2497,38 @@ export const internationalQwenModels = {
 		cacheWritesPrice: 2.4,
 		cacheReadsPrice: 9.6,
 	},
+	"glm-5.1": {
+		maxTokens: 128_000,
+		contextWindow: 200_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 1.4,
+		outputPrice: 4.4,
+		cacheReadsPrice: 0.26,
+		description: "GLM-5.1 on Alibaba Cloud Bailian model marketplace.",
+	},
+	"deepseek-v4-pro": {
+		maxTokens: 384_000,
+		contextWindow: 1_000_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 0,
+		outputPrice: 0.87,
+		cacheWritesPrice: 0.435,
+		cacheReadsPrice: 0.003625,
+		description: "DeepSeek V4 Pro on Alibaba Cloud Bailian model marketplace.",
+	},
+	"deepseek-v4-flash": {
+		maxTokens: 384_000,
+		contextWindow: 1_000_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 0,
+		outputPrice: 0.28,
+		cacheWritesPrice: 0.14,
+		cacheReadsPrice: 0.0028,
+		description: "DeepSeek V4 Flash on Alibaba Cloud Bailian model marketplace.",
+	},
 	"deepseek-v3": {
 		maxTokens: 8_000,
 		contextWindow: 64_000,
@@ -2818,6 +2872,38 @@ export const mainlandQwenModels = {
 		cacheWritesPrice: 2.4,
 		cacheReadsPrice: 9.6,
 	},
+	"glm-5.1": {
+		maxTokens: 128_000,
+		contextWindow: 200_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 1.4,
+		outputPrice: 4.4,
+		cacheReadsPrice: 0.26,
+		description: "GLM-5.1 on Alibaba Cloud Bailian model marketplace.",
+	},
+	"deepseek-v4-pro": {
+		maxTokens: 384_000,
+		contextWindow: 1_000_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 0,
+		outputPrice: 0.87,
+		cacheWritesPrice: 0.435,
+		cacheReadsPrice: 0.003625,
+		description: "DeepSeek V4 Pro on Alibaba Cloud Bailian model marketplace.",
+	},
+	"deepseek-v4-flash": {
+		maxTokens: 384_000,
+		contextWindow: 1_000_000,
+		supportsImages: false,
+		supportsPromptCache: true,
+		inputPrice: 0,
+		outputPrice: 0.28,
+		cacheWritesPrice: 0.14,
+		cacheReadsPrice: 0.0028,
+		description: "DeepSeek V4 Flash on Alibaba Cloud Bailian model marketplace.",
+	},
 	"deepseek-v3": {
 		maxTokens: 8_000,
 		contextWindow: 64_000,
@@ -2882,6 +2968,18 @@ export const mainlandQwenModels = {
 export enum QwenApiRegions {
 	CHINA = "china",
 	INTERNATIONAL = "international",
+}
+export const qwenCompatibleApiBaseUrls = {
+	[QwenApiRegions.CHINA]: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+	[QwenApiRegions.INTERNATIONAL]: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+} as const satisfies Record<QwenApiRegions, string>
+export const qwenModelInfoSaneDefaults: ModelInfo = {
+	maxTokens: 16_384,
+	contextWindow: 131_072,
+	supportsImages: false,
+	supportsPromptCache: false,
+	inputPrice: 0,
+	outputPrice: 0,
 }
 export type MainlandQwenModelId = keyof typeof mainlandQwenModels
 export type InternationalQwenModelId = keyof typeof internationalQwenModels

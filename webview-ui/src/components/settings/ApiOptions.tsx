@@ -1,7 +1,9 @@
-import { StringRequest } from "@shared/proto/cline/common"
+import { QwenApiRegions } from "@shared/api"
+import { EmptyRequest, StringRequest } from "@shared/proto/cline/common"
+import { fromProtobufModels } from "@shared/proto-conversions/models/typeConversion"
 import PROVIDERS from "@shared/providers/providers.json"
 import { Mode } from "@shared/storage/types"
-import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
+import { VSCodeButton, VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse from "fuse.js"
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useInterval } from "react-use"
@@ -99,12 +101,27 @@ const ApiOptions = ({
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
 	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const {
+		refreshClineModels,
+		refreshHicapModels,
+		refreshLiteLlmModels,
+		refreshOpenAiModels,
+		refreshOpenRouterModels,
+		refreshQwenModels,
+		refreshVercelAiGatewayModels,
+		setBasetenModels,
+		setGroqModels,
+		setHuggingFaceModels,
+		setRequestyModels,
+	} = useExtensionState()
 
 	const { selectedProvider } = normalizeApiConfiguration(apiConfiguration, currentMode)
 
 	const { handleModeFieldChange } = useApiConfigurationHandlers()
 
 	const [_ollamaModels, setOllamaModels] = useState<string[]>([])
+	const [isRefreshingProviderModels, setIsRefreshingProviderModels] = useState(false)
+	const [modelRefreshStatus, setModelRefreshStatus] = useState<string | undefined>(undefined)
 
 	// Poll ollama/vscode-lm models
 	const requestLocalModels = useCallback(async () => {
@@ -160,6 +177,8 @@ const ApiOptions = ({
 		return providerOptions.find((option) => option.value === selectedProvider)?.label || selectedProvider
 	}, [providerOptions, selectedProvider])
 
+	const apiProviderLabel = "API Provider / API 服务商"
+
 	// Sync search term with current provider when not searching
 	useEffect(() => {
 		if (!isDropdownVisible) {
@@ -194,7 +213,107 @@ const ApiOptions = ({
 		handleModeFieldChange({ plan: "planModeApiProvider", act: "actModeApiProvider" }, newProvider as any, currentMode)
 		setIsDropdownVisible(false)
 		setSelectedIndex(-1)
+		setModelRefreshStatus(undefined)
 	}
+
+	const refreshCurrentProviderModels = useCallback(async () => {
+		setIsRefreshingProviderModels(true)
+		setModelRefreshStatus(undefined)
+
+		try {
+			switch (selectedProvider) {
+				case "cline":
+					refreshClineModels()
+					break
+				case "openrouter":
+					refreshOpenRouterModels()
+					break
+				case "vercel-ai-gateway":
+					refreshVercelAiGatewayModels()
+					break
+				case "hicap":
+					refreshHicapModels()
+					break
+				case "litellm":
+					await refreshLiteLlmModels()
+					break
+				case "openai":
+					await refreshOpenAiModels(apiConfiguration?.openAiBaseUrl, apiConfiguration?.openAiApiKey)
+					break
+				case "qwen":
+					if (!apiConfiguration?.qwenApiKey) {
+						throw new Error("Please enter Alibaba Bailian API Key before refreshing models")
+					}
+					if (
+						(
+							await refreshQwenModels(
+								apiConfiguration?.qwenApiLine || QwenApiRegions.CHINA,
+								apiConfiguration?.qwenApiKey,
+							)
+						).length === 0
+					) {
+						throw new Error("No models returned from Alibaba Bailian")
+					}
+					break
+				case "requesty": {
+					const response = await ModelsServiceClient.refreshRequestyModels(EmptyRequest.create({}))
+					setRequestyModels(fromProtobufModels(response.models))
+					break
+				}
+				case "groq": {
+					const response = await ModelsServiceClient.refreshGroqModelsRpc(EmptyRequest.create({}))
+					setGroqModels(fromProtobufModels(response.models))
+					break
+				}
+				case "baseten": {
+					const response = await ModelsServiceClient.refreshBasetenModelsRpc(EmptyRequest.create({}))
+					setBasetenModels(fromProtobufModels(response.models))
+					break
+				}
+				case "huggingface": {
+					const response = await ModelsServiceClient.refreshHuggingFaceModels(EmptyRequest.create({}))
+					setHuggingFaceModels(fromProtobufModels(response.models))
+					break
+				}
+				case "ollama":
+					await requestLocalModels()
+					break
+				case "lmstudio":
+					await ModelsServiceClient.getLmStudioModels(StringRequest.create({ value: apiConfiguration?.lmStudioBaseUrl || "" }))
+					break
+				case "aihubmix":
+					await ModelsServiceClient.getAihubmixModels(EmptyRequest.create({}))
+					break
+				default:
+					// Providers such as Anthropic, Gemini, DeepSeek, and Mistral use bundled model lists.
+					break
+			}
+
+			setModelRefreshStatus("模型列表已刷新 / Models refreshed")
+		} catch (error) {
+			console.error("Failed to refresh provider models:", error)
+			setModelRefreshStatus("刷新失败，已保留当前模型列表 / Refresh failed; current list kept")
+		} finally {
+			setIsRefreshingProviderModels(false)
+		}
+	}, [
+		apiConfiguration?.lmStudioBaseUrl,
+		apiConfiguration?.openAiApiKey,
+		apiConfiguration?.openAiBaseUrl,
+		refreshClineModels,
+		refreshHicapModels,
+		refreshLiteLlmModels,
+		refreshOpenAiModels,
+		refreshOpenRouterModels,
+		refreshQwenModels,
+		refreshVercelAiGatewayModels,
+		requestLocalModels,
+		selectedProvider,
+		setBasetenModels,
+		setGroqModels,
+		setHuggingFaceModels,
+		setRequestyModels,
+	])
 
 	const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (!isDropdownVisible) {
@@ -282,16 +401,16 @@ const ApiOptions = ({
 						<TooltipTrigger>
 							<div className="flex items-center gap-2 mb-1">
 								<label htmlFor="api-provider">
-									<span style={{ fontWeight: 500 }}>API Provider</span>
+									<span style={{ fontWeight: 500 }}>{apiProviderLabel}</span>
 								</label>
 								<i className="codicon codicon-lock text-description text-sm" />
 							</div>
 						</TooltipTrigger>
-						<TooltipContent>Provider options are managed by your organization's remote configuration</TooltipContent>
+						<TooltipContent>服务商选项由组织远程配置管理 / Provider options are managed remotely</TooltipContent>
 					</Tooltip>
 				) : (
 					<label htmlFor="api-provider">
-						<span style={{ fontWeight: 500 }}>API Provider</span>
+						<span style={{ fontWeight: 500 }}>{apiProviderLabel}</span>
 					</label>
 				)}
 				<ProviderDropdownWrapper ref={dropdownRef}>
@@ -307,7 +426,7 @@ const ApiOptions = ({
 							setIsDropdownVisible(true)
 						}}
 						onKeyDown={handleKeyDown}
-						placeholder="Search and select provider..."
+						placeholder="搜索并选择服务商 / Search provider..."
 						role="combobox"
 						style={{
 							width: "100%",
@@ -354,6 +473,17 @@ const ApiOptions = ({
 					)}
 				</ProviderDropdownWrapper>
 			</DropdownContainer>
+
+			{selectedProvider !== "openai" && (
+				<div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+					<VSCodeButton appearance="secondary" disabled={isRefreshingProviderModels} onClick={refreshCurrentProviderModels}>
+						{isRefreshingProviderModels ? "刷新中..." : "刷新模型列表"}
+					</VSCodeButton>
+					{modelRefreshStatus && (
+						<span style={{ color: "var(--vscode-descriptionForeground)", fontSize: 12 }}>{modelRefreshStatus}</span>
+					)}
+				</div>
+			)}
 
 			{apiConfiguration && selectedProvider === "hicap" && (
 				<HicapProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />

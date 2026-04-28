@@ -27,6 +27,7 @@ describe("Hostbridge - Env - getHostVersion", () => {
 			assert.strictEqual(response.clineType, ClineClient.VSCode)
 			assert.strictEqual(response.clineVersion, ExtensionRegistryInfo.version)
 			assert.strictEqual(response.remoteName, remoteName)
+			assert.strictEqual(response.language, vscode.env.language)
 
 			remoteNameStub.restore()
 		}
@@ -46,5 +47,13 @@ describe("Hostbridge - Env - getHostVersion", () => {
 		const response = await getHostVersion({} as any)
 
 		assert.strictEqual(response.remoteName, undefined)
+	})
+
+	it("returns the VS Code UI language", async () => {
+		sandbox.stub(vscode.env, "language").get(() => "zh-cn")
+
+		const response = await getHostVersion({} as any)
+
+		assert.strictEqual(response.language, "zh-cn")
 	})
 })

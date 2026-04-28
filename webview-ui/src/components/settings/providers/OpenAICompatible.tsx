@@ -1,12 +1,10 @@
 import { TooltipContent, TooltipTrigger } from "@radix-ui/react-tooltip"
 import { azureOpenAiDefaultApiVersion, openAiModelInfoSaneDefaults } from "@shared/api"
-import { OpenAiModelsRequest } from "@shared/proto/cline/models"
 import { Mode } from "@shared/storage/types"
-import { VSCodeButton, VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { VSCodeButton, VSCodeCheckbox, VSCodeDropdown, VSCodeOption } from "@vscode/webview-ui-toolkit/react"
+import { useCallback, useEffect, useState } from "react"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useExtensionState } from "@/context/ExtensionStateContext"
-import { ModelsServiceClient } from "@/services/grpc-client"
 import { getAsVar, VSC_DESCRIPTION_FOREGROUND } from "@/utils/vscStyles"
 import { ApiKeyField } from "../common/ApiKeyField"
 import { BaseUrlField } from "../common/BaseUrlField"
@@ -30,10 +28,12 @@ interface OpenAICompatibleProviderProps {
  * The OpenAI Compatible provider configuration component
  */
 export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMode }: OpenAICompatibleProviderProps) => {
-	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const { apiConfiguration, openAiModels, refreshOpenAiModels, remoteConfigSettings } = useExtensionState()
 	const { handleFieldChange, handleModeFieldChange } = useApiConfigurationHandlers()
 
 	const [modelConfigurationSelected, setModelConfigurationSelected] = useState(false)
+	const [isRefreshingModels, setIsRefreshingModels] = useState(false)
+	const [lastModelRefreshAt, setLastModelRefreshAt] = useState<string | undefined>(undefined)
 
 	// Get the normalized configuration
 	const { selectedModelId, selectedModelInfo } = normalizeApiConfiguration(apiConfiguration, currentMode)
@@ -42,35 +42,31 @@ export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMod
 	// Get mode-specific fields
 	const { openAiModelInfo } = getModeSpecificFields(apiConfiguration, currentMode)
 
-	// Debounced function to refresh OpenAI models (prevents excessive API calls while typing)
-	const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
+	const refreshModels = useCallback(
+		async (baseUrl = apiConfiguration?.openAiBaseUrl, apiKey = apiConfiguration?.openAiApiKey) => {
+			if (!baseUrl) {
+				return
+			}
+
+			setIsRefreshingModels(true)
+			try {
+				await refreshOpenAiModels(baseUrl, apiKey)
+				setLastModelRefreshAt(new Date().toLocaleTimeString())
+			} finally {
+				setIsRefreshingModels(false)
+			}
+		},
+		[apiConfiguration?.openAiApiKey, apiConfiguration?.openAiBaseUrl, refreshOpenAiModels],
+	)
 
 	useEffect(() => {
-		return () => {
-			if (debounceTimerRef.current) {
-				clearTimeout(debounceTimerRef.current)
-			}
+		if (apiConfiguration?.openAiBaseUrl) {
+			void refreshOpenAiModels(apiConfiguration.openAiBaseUrl, apiConfiguration.openAiApiKey, { cacheOnly: true })
 		}
-	}, [])
+	}, [apiConfiguration?.openAiApiKey, apiConfiguration?.openAiBaseUrl, refreshOpenAiModels])
 
-	const debouncedRefreshOpenAiModels = useCallback((baseUrl?: string, apiKey?: string) => {
-		if (debounceTimerRef.current) {
-			clearTimeout(debounceTimerRef.current)
-		}
-
-		if (baseUrl && apiKey) {
-			debounceTimerRef.current = setTimeout(() => {
-				ModelsServiceClient.refreshOpenAiModels(
-					OpenAiModelsRequest.create({
-						baseUrl,
-						apiKey,
-					}),
-				).catch((error) => {
-					console.error("Failed to refresh OpenAI models:", error)
-				})
-			}, 500)
-		}
-	}, [])
+	const currentModelMissingFromRemoteList =
+		!!selectedModelId && openAiModels.length > 0 && !openAiModels.includes(selectedModelId)
 
 	return (
 		<div>
@@ -78,7 +74,7 @@ export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMod
 				<TooltipTrigger>
 					<div className="mb-2.5">
 						<div className="flex items-center gap-2 mb-1">
-							<span style={{ fontWeight: 500 }}>Base URL</span>
+							<span style={{ fontWeight: 500 }}>服务地址 / Base URL</span>
 							{remoteConfigSettings?.openAiBaseUrl !== undefined && (
 								<i className="codicon codicon-lock text-description text-sm" />
 							)}
@@ -88,16 +84,15 @@ export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMod
 							initialValue={apiConfiguration?.openAiBaseUrl || ""}
 							onChange={(value) => {
 								handleFieldChange("openAiBaseUrl", value)
-								debouncedRefreshOpenAiModels(value, apiConfiguration?.openAiApiKey)
 							}}
-							placeholder={"Enter base URL..."}
+							placeholder={"输入服务地址 / Enter base URL..."}
 							style={{ width: "100%", marginBottom: 10 }}
 							type="text"
 						/>
 					</div>
 				</TooltipTrigger>
 				<TooltipContent hidden={remoteConfigSettings?.openAiBaseUrl === undefined}>
-					This setting is managed by your organization's remote configuration
+					此设置由组织远程配置管理 / Managed by your organization's remote configuration
 				</TooltipContent>
 			</Tooltip>
 
@@ -105,20 +100,62 @@ export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMod
 				initialValue={apiConfiguration?.openAiApiKey || ""}
 				onChange={(value) => {
 					handleFieldChange("openAiApiKey", value)
-					debouncedRefreshOpenAiModels(apiConfiguration?.openAiBaseUrl, value)
 				}}
 				providerName="OpenAI Compatible"
 			/>
 
-			<DebouncedTextField
-				initialValue={selectedModelId || ""}
-				onChange={(value) =>
-					handleModeFieldChange({ plan: "planModeOpenAiModelId", act: "actModeOpenAiModelId" }, value, currentMode)
-				}
-				placeholder={"Enter Model ID..."}
-				style={{ width: "100%", marginBottom: 10 }}>
-				<span style={{ fontWeight: 500 }}>Model ID</span>
-			</DebouncedTextField>
+			<div style={{ marginBottom: 10 }}>
+				<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
+					<span style={{ fontWeight: 500 }}>模型 ID / Model ID</span>
+					<VSCodeButton
+						appearance="secondary"
+						disabled={!apiConfiguration?.openAiBaseUrl || isRefreshingModels}
+						onClick={() => void refreshModels()}>
+						{isRefreshingModels ? "刷新中..." : "刷新模型列表"}
+					</VSCodeButton>
+				</div>
+
+				{openAiModels.length > 0 && (
+					<VSCodeDropdown
+						className="w-full"
+						onChange={(e: any) =>
+							handleModeFieldChange(
+								{ plan: "planModeOpenAiModelId", act: "actModeOpenAiModelId" },
+								e.target.value,
+								currentMode,
+							)
+						}
+						style={{ marginBottom: 5 }}
+						value={openAiModels.includes(selectedModelId || "") ? selectedModelId : ""}>
+						<VSCodeOption value="">选择已缓存模型 / Select a cached model...</VSCodeOption>
+						{openAiModels.map((modelId) => (
+							<VSCodeOption className="break-words whitespace-normal max-w-full" key={modelId} value={modelId}>
+								{modelId}
+							</VSCodeOption>
+						))}
+					</VSCodeDropdown>
+				)}
+
+				<DebouncedTextField
+					initialValue={selectedModelId || ""}
+					onChange={(value) =>
+						handleModeFieldChange({ plan: "planModeOpenAiModelId", act: "actModeOpenAiModelId" }, value, currentMode)
+					}
+					placeholder={"输入自定义模型 ID / Enter custom Model ID..."}
+					style={{ width: "100%" }}
+				/>
+
+				{lastModelRefreshAt && (
+					<p style={{ fontSize: "12px", margin: "3px 0 0", color: "var(--vscode-descriptionForeground)" }}>
+						最近刷新：{lastModelRefreshAt}
+					</p>
+				)}
+				{currentModelMissingFromRemoteList && (
+					<p style={{ fontSize: "12px", margin: "3px 0 0", color: "var(--vscode-descriptionForeground)" }}>
+						当前模型不在最新远端列表中，但会继续保留选择。
+					</p>
+				)}
+			</div>
 
 			{/* OpenAI Compatible Custom Headers */}
 			{(() => {
@@ -130,14 +167,14 @@ export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMod
 							<Tooltip>
 								<TooltipTrigger>
 									<div className="flex items-center gap-2">
-										<span style={{ fontWeight: 500 }}>Custom Headers</span>
+										<span style={{ fontWeight: 500 }}>自定义请求头 / Custom Headers</span>
 										{remoteConfigSettings?.openAiHeaders !== undefined && (
 											<i className="codicon codicon-lock text-description text-sm" />
 										)}
 									</div>
 								</TooltipTrigger>
 								<TooltipContent hidden={remoteConfigSettings?.openAiHeaders === undefined}>
-									This setting is managed by your organization's remote configuration
+									此设置由组织远程配置管理 / Managed by your organization's remote configuration
 								</TooltipContent>
 							</Tooltip>
 							<VSCodeButton
@@ -149,7 +186,7 @@ export const OpenAICompatibleProvider = ({ showModelOptions, isPopup, currentMod
 									currentHeaders[newKey] = ""
 									handleFieldChange("openAiHeaders", currentHeaders)
 								}}>
-								Add Header
+								添加请求头
 							</VSCodeButton>
 						</div>
 

@@ -842,6 +842,7 @@ export class Controller {
 		const browserSettings = this.stateManager.getGlobalSettingsKey("browserSettings")
 		const focusChainSettings = this.stateManager.getGlobalSettingsKey("focusChainSettings")
 		const preferredLanguage = this.stateManager.getGlobalSettingsKey("preferredLanguage")
+		const uiLanguage = this.stateManager.getGlobalSettingsKey("uiLanguage")
 		const mode = this.stateManager.getGlobalSettingsKey("mode")
 		const strictPlanModeEnabled = this.stateManager.getGlobalSettingsKey("strictPlanModeEnabled")
 		const yoloModeToggled = this.stateManager.getGlobalSettingsKey("yoloModeToggled")
@@ -916,6 +917,7 @@ export class Controller {
 			browserSettings,
 			focusChainSettings,
 			preferredLanguage,
+			uiLanguage,
 			mode,
 			strictPlanModeEnabled,
 			yoloModeToggled,

@@ -3,6 +3,7 @@ export const env = {
 	machineId: "test-machine-id",
 	appName: "VS Code",
 	remoteName: undefined as string | undefined,
+	language: "en",
 	isTelemetryEnabled: true,
 	onDidChangeTelemetryEnabled: (_callback: (enabled: boolean) => void) => {
 		// Return a disposable mock

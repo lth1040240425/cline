@@ -39,6 +39,34 @@ export type LanguageDisplay =
 	| "Turkish - Türkçe"
 
 export const DEFAULT_LANGUAGE_SETTINGS: LanguageKey = "en"
+export const DEFAULT_PREFERRED_LANGUAGE: LanguageDisplay = "Simplified Chinese - 简体中文"
+
+export type UiLanguageKey = "zh-CN" | "en"
+
+export const DEFAULT_UI_LANGUAGE: UiLanguageKey = "zh-CN"
+
+export const uiLanguageOptions: { key: UiLanguageKey; display: string }[] = [
+	{ key: "zh-CN", display: "简体中文" },
+	{ key: "en", display: "English" },
+]
+
+export function getUiLanguageFromHostLanguage(language?: string): UiLanguageKey {
+	const normalizedLanguage = language?.trim().toLowerCase().replace("_", "-")
+
+	if (!normalizedLanguage) {
+		return DEFAULT_UI_LANGUAGE
+	}
+
+	if (normalizedLanguage === "en" || normalizedLanguage.startsWith("en-")) {
+		return "en"
+	}
+
+	if (normalizedLanguage === "zh" || normalizedLanguage.startsWith("zh-")) {
+		return "zh-CN"
+	}
+
+	return DEFAULT_UI_LANGUAGE
+}
 
 export const languageOptions: { key: LanguageKey; display: LanguageDisplay }[] = [
 	{ key: "en", display: "English" },

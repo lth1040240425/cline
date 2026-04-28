@@ -46,30 +46,30 @@ interface SettingsTab {
 export const SETTINGS_TABS: SettingsTab[] = [
 	{
 		id: "api-config",
-		name: "API Configuration",
-		tooltipText: "API Configuration",
-		headerText: "API Configuration",
+		name: "API 配置",
+		tooltipText: "API 配置 / API Configuration",
+		headerText: "API 配置 / API Configuration",
 		icon: SlidersHorizontal,
 	},
 	{
 		id: "features",
-		name: "Features",
-		tooltipText: "Feature Settings",
-		headerText: "Feature Settings",
+		name: "功能",
+		tooltipText: "功能设置 / Feature Settings",
+		headerText: "功能设置 / Feature Settings",
 		icon: CheckCheck,
 	},
 	{
 		id: "browser",
-		name: "Browser",
-		tooltipText: "Browser Settings",
-		headerText: "Browser Settings",
+		name: "浏览器",
+		tooltipText: "浏览器设置 / Browser Settings",
+		headerText: "浏览器设置 / Browser Settings",
 		icon: SquareMousePointer,
 	},
 	{
 		id: "general",
-		name: "General",
-		tooltipText: "General Settings",
-		headerText: "General Settings",
+		name: "通用",
+		tooltipText: "通用设置 / General Settings",
+		headerText: "通用设置 / General Settings",
 		icon: Wrench,
 	},
 	{
@@ -83,9 +83,9 @@ export const SETTINGS_TABS: SettingsTab[] = [
 	},
 	{
 		id: "about",
-		name: "About",
-		tooltipText: "About Cline",
-		headerText: "About",
+		name: "关于",
+		tooltipText: "关于 Cline / About Cline",
+		headerText: "关于 / About",
 		icon: Info,
 	},
 	// Only show in dev mode
@@ -248,7 +248,7 @@ const SettingsView = ({ onDone, targetSection }: SettingsViewProps) => {
 
 	return (
 		<Tab>
-			<ViewHeader environment={environment} onDone={onDone} title="Settings" />
+			<ViewHeader environment={environment} onDone={onDone} title="设置 / Settings" />
 
 			<div className="flex flex-1 overflow-hidden">
 				<TabList

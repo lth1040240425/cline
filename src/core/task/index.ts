@@ -1859,7 +1859,7 @@ export class Task {
 		const preferredLanguage = getLanguageKey(preferredLanguageRaw as LanguageDisplay)
 		const preferredLanguageInstructions =
 			preferredLanguage && preferredLanguage !== DEFAULT_LANGUAGE_SETTINGS
-				? `# Preferred Language\n\nSpeak in ${preferredLanguage}.`
+				? `# Assistant Response Language\n\nUse ${preferredLanguageRaw} for user-facing replies. Keep code, commands, filenames, variable names, logs, and third-party API names in their original language unless translation is explicitly requested.`
 				: ""
 
 		const { globalToggles, localToggles } = await refreshClineRulesToggles(this.controller, this.cwd)
